@@ -97,8 +97,8 @@ The final live checks: the forum's origin gets 101 through nginx and a foreign o
 
 ## What I didn't measure
 
-- **Memory engine vs Valkey.** `engine=valkey` runs Centrifugo's Redis engine on the script's Valkey socket. It ships off by default until a live A/B decides, and that A/B hasn't run.
-- **Release binary vs a source build.** No Go or PGO build was compared; the 2 % rule above decides if one ever is.
+- **Memory engine vs Valkey.** Measured since, in [its own post](/posts/centrifugo-memory-or-valkey-engine/): the Valkey engine was not faster, so it was removed and Centrifugo keeps its in-process memory engine.
+- **Release binary vs a source build.** Measured since, in [its own post](/posts/centrifugo-release-binary-or-source-build/): no difference beyond noise, so the verified release binary stays.
 - **Forum page throughput with sockets open.** The gate for every change is that no page tier loses requests per second or p99. I haven't yet run the XenForo page tiers while thousands of sockets are open, so that gate is still open for this feature.
 - **AMD.** Everything above is the Xeon. Nothing ran on the AMD EPYC 7401P (Zen 1) server.
 - **Through Cloudflare or a proxy host.** The load test hit nginx on the origin. The Cloudflare zone needs WebSockets on, and a front proxy needs the same `/connection/websocket` pass-through, which the script does not add for you.
