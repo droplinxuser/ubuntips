@@ -1,20 +1,19 @@
 ---
-title: "Setup script 1.22.57: rate-limiting GET searches, measured"
+title: "Rate-limiting GET searches in setup script 1.22.57"
 date: 2026-12-09T11:40:00+08:00
-description: "1.22.57 rate-limits XenForo searches sent as a GET and keeps src/ and internal_data/ private when the forum lives below the web root. An A/B of the old and new nginx tree shows no page tier slower."
+description: "1.22.57 rate-limits XenForo searches sent as a GET and keeps src/ and internal_data/ private when the forum lives below the web root. No page tier got slower."
 tags: ["nginx", "xenforo", "security", "benchmark"]
 ---
 
-Two nginx changes ship in my setup script's 1.22.57 (nginx tree 1.7.15), along with fixes to how the script installs and upgrades things.
+My setup script's 1.22.57 (nginx tree 1.7.15) has two nginx changes, plus fixes to how the script installs and upgrades things.
 
-## What changed
+The first is about searches. XenForo will also run a search when it arrives as a GET: `/search/search?keywords=...`, `/search/member` and `/search/N/older`. Only the POST form was rate-limited, so anyone could run searches as fast as they could send links. Those three routes now share a new limit of 20 a minute per address after a burst of 10, with loopback exempt and IPv6 counted per /64. Result pages (`/search/N/`) stay unlimited.
 
-- **GET searches are limited.** XenForo also runs a search when one arrives as a GET: `/search/search?keywords=...`, `/search/member` and `/search/N/older`. Only the POST form was rate-limited, so anyone could run searches as fast as they could send links. The three routes now share a new limit: 20 a minute per address after a burst of 10, loopback exempt, IPv6 counted per /64. Result pages (`/search/N/`) stay unlimited.
-- **Private folders below the web root stay private.** The rules that hide XenForo's `src/` and `internal_data/` matched them only at the document root. A forum installed in `/forum/` served `/forum/src/vendor/composer/installed.json` as a plain file. They now match at any depth; `src/` is matched by its `XF/`, `addons/` and `vendor/` folders, so an add-on's `js/.../src/x.js` is still served.
+The second is about forums installed below the web root. The rules that hide XenForo's `src/` and `internal_data/` only matched them at the document root, so a forum in `/forum/` served `/forum/src/vendor/composer/installed.json` as a plain file. They now match at any depth. `src/` is recognised by its `XF/`, `addons/` and `vendor/` folders, so an add-on's `js/.../src/x.js` is still served.
 
-## The A/B
+## Old tree against new
 
-The two nginx files that run on every request moved to a regex with two more alternatives and a nested search location, so I measured old against new. Same binaries, a Xeon E-2236 pinned at 3.6 GHz, wrk over loopback HTTPS with 100 connections, three rounds in rotated order:
+The two nginx files that run on every request now use a regex with two more alternatives and a nested search location, so I measured old against new. Same binaries, Xeon E-2236 pinned at 3.6 GHz, wrk over loopback HTTPS with 100 connections, three rounds in rotated order:
 
 | Tier | 1.7.14 | 1.7.15 |
 |---|---:|---:|
@@ -25,8 +24,6 @@ The two nginx files that run on every request moved to a regex with two more alt
 | member home | 360 | 359 (-0.3 %) |
 | member thread | 241 | 242 (+0.4 %) |
 
-nginx used 0.052 ms of CPU per cached page in both arms.
+nginx used 0.052 ms of CPU per cached page in both. No tier is slower by more than the spread between rounds.
 
-## Result
-
-No tier is slower beyond the spread between rounds. The security probes confirm the new behaviour: the 12th GET search from one address gets a 429, and `/forum/src/` and `/forum/internal_data/` answer 403.
+The security probes behave as intended: the 12th GET search from one address gets a 429, and `/forum/src/` and `/forum/internal_data/` answer 403.

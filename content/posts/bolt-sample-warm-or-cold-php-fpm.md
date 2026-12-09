@@ -1,20 +1,19 @@
 ---
 title: "BOLT on php-fpm: warm workers or a fresh restart make no difference"
 date: 2026-12-09T11:25:00+08:00
-description: "Profiling php-fpm for BOLT right after a restart, or after three minutes of traffic, produced binaries within 1 % of each other on every XenForo page tier."
+description: "I tried sampling php-fpm for BOLT after three minutes of traffic instead of right after a restart. The two binaries came out within 1 % of each other on every XenForo page tier."
 tags: ["php", "bolt", "llvm", "benchmark"]
 ---
 
-My setup script optimizes php-fpm in two steps. PGO first builds PHP with a profile from a short crawl of the host's own sites. BOLT then samples the running php-fpm for 60 seconds and rearranges the binary's code by how often each part runs. The BOLT step restarts php-fpm before it samples, so the first seconds of the sample come from workers that are still compiling scripts into OPcache and tracing for the JIT. I expected that to skew the layout, so I made the step wait until the workers had served for three minutes.
+My setup script optimizes php-fpm in two steps. First PGO builds PHP with a profile taken from a short crawl of the host's own sites. Then BOLT samples the running php-fpm for 60 seconds and rearranges the binary's code by how often each part runs.
 
-## The test
+The BOLT step restarts php-fpm before it samples. That means the first seconds of the sample come from workers that are still compiling scripts into OPcache and tracing for the JIT. I expected that to skew the layout, so I made the step wait until the workers had served traffic for three minutes, and then checked whether the wait was worth it.
 
-From the same PGO build of PHP 8.5.13 I made two BOLT binaries, each under the same uncached XenForo traffic:
+## Cold sample against warm sample
 
-- **cold:** sampled right after the restart;
-- **warm:** sampled after 180 seconds of traffic.
+I started from one PGO build of PHP 8.5.13 and made two BOLT binaries from it, both sampled under the same uncached XenForo traffic. The cold one was sampled right after the restart, the warm one after 180 seconds of traffic.
 
-Each binary was swapped in, php-fpm restarted, and six page tiers measured with wrk over loopback HTTPS (100 connections), three rounds in rotated order. The host was a Xeon E-2236 pinned at 3.6 GHz.
+For each binary I swapped it in, restarted php-fpm and measured six page tiers with wrk over loopback HTTPS (100 connections), three rounds in rotated order. The host was a Xeon E-2236 pinned at 3.6 GHz.
 
 | Tier | cold | warm |
 |---|---:|---:|
@@ -25,6 +24,4 @@ Each binary was swapped in, php-fpm restarted, and six page tiers measured with 
 | member home | 364 | -1.1 % |
 | member thread | 241 | -0.8 % |
 
-## Result
-
-No difference beyond the spread. PGO has already laid out the hot code, and the few seconds of warm-up are a small part of a 60-second sample. The wait would have added three minutes to every optimization run for nothing, so it was taken out again.
+Nothing moved beyond the spread. PGO has already put the hot code in order, and a few seconds of warm-up are a small slice of a 60-second sample. The wait would have added three minutes to every optimization run and bought nothing, so I took it out again.

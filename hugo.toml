@@ -17,12 +17,12 @@ enableGitInfo = true
   lastmod = [":git", "lastmod", "date"]
 
 [params]
-  description = "Practical notes on provisioning, tuning and hardening Ubuntu servers."
-  tagline = "Practical notes on Ubuntu servers"
+  description = "Notes from running Ubuntu servers: setup, tuning, hardening and benchmarks."
+  tagline = "Notes on running Ubuntu servers"
   author = "Draft"
   repo = "https://github.com/droplinxuser/ubuntips"
   ogImage = "/img/og-default.png"
-  ogImageAlt = "ubuntips.com — practical notes on Ubuntu servers"
+  ogImageAlt = "ubuntips.com, notes on running Ubuntu servers"
   themeColorLight = "#ffffff"
   themeColorDark = "#0d1117"
 

@@ -1,19 +1,19 @@
 ---
-title: "Kernel autogroup and php-fpm CPU weight: no gain"
+title: "Kernel autogroup and php-fpm CPU weight made no difference"
 date: 2026-12-09T11:20:00+08:00
-description: "Turning off the kernel's autogroup scheduling, or giving php-fpm ten times the CPU weight of nginx and MariaDB, left every XenForo page tier within -2.2 % to +1.8 %."
+description: "I turned off the kernel's autogroup scheduling, then gave php-fpm ten times the CPU weight of nginx and MariaDB. Every XenForo page tier stayed within -2.2 % to +1.8 %."
 tags: ["kernel", "systemd", "php", "benchmark"]
 ---
 
-nginx, php-fpm and MariaDB each run in their own systemd cgroup, and with the cgroup CPU controller on, the scheduler shares the CPU fairly between the groups rather than between processes. The kernel's autogroup feature adds another grouping layer, by session. On a forum, php-fpm does most of the work on uncached pages, so I tested whether either layer was holding it back.
+nginx, php-fpm and MariaDB each get their own systemd cgroup. With the cgroup CPU controller on, the scheduler splits CPU time fairly between those groups, not between processes. The kernel's autogroup feature then adds another layer of grouping, by session. On a forum most of the work on uncached pages is php-fpm's, so I wanted to know if either layer was holding it back.
 
-## The arms
+I ran three arms:
 
 - **base:** `kernel.sched_autogroup_enabled=1`, every service at the default `CPUWeight=100`;
 - **noautogroup:** `kernel.sched_autogroup_enabled=0`;
 - **phpweight:** `CPUWeight=1000` on php-fpm (set at runtime with `systemctl set-property --runtime`).
 
-Each arm ran six page tiers with wrk over loopback HTTPS: 100 connections, three rounds in rotated order, on a Xeon E-2236 pinned at 3.6 GHz.
+Each one ran six page tiers with wrk over loopback HTTPS, 100 connections, three rounds in rotated order, on a Xeon E-2236 pinned at 3.6 GHz.
 
 | Tier | base | noautogroup | phpweight |
 |---|---:|---:|---:|
@@ -24,8 +24,6 @@ Each arm ran six page tiers with wrk over loopback HTTPS: 100 connections, three
 | member home | 366 | -0.8 % | -1.6 % |
 | member thread | 243 | 0.0 % | -0.8 % |
 
-## Result
+Every difference sits inside the spread between rounds, so I kept the defaults. It makes sense in hindsight: when php-fpm wants ten cores, nginx one and MariaDB two, fair sharing already gives each of them what it asks for.
 
-All differences are within the spread between rounds, so the defaults stay. When php-fpm needs ten cores, nginx needs one and MariaDB two, fair sharing already gives each what it asks for.
-
-One warning if you try this: `systemctl revert` on a unit removes runtime properties, and it also removes every drop-in under `/etc/systemd/system/<unit>.d/`. Back those up first.
+If you try this yourself, be careful with `systemctl revert`. It removes the runtime properties, but it also removes every drop-in under `/etc/systemd/system/<unit>.d/`. Back those up first.

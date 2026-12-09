@@ -1,28 +1,26 @@
 ---
-title: "Anubis 1.29.0-pre1 behind nginx: still free for visitors who passed"
+title: "Re-testing the Anubis gate on 1.29.0-pre1"
 date: 2026-12-08T19:45:00+08:00
-description: "Re-testing the optional Anubis gate for uncached XenForo pages on the 1.29.0-pre1 pre-release: 29 behaviour probes pass, and a visitor with a pass cookie gets 410 requests a second with the gate against 406 without."
+description: "The optional Anubis gate for uncached XenForo pages, re-tested on the 1.29.0-pre1 pre-release. All 29 behaviour probes pass, and visitors who already passed the challenge see no slowdown."
 tags: ["anubis", "nginx", "xenforo", "security", "benchmark"]
 ---
 
-My setup script can put [Anubis](https://github.com/TecharoHQ/anubis) in front of the uncached PHP pages of a XenForo forum. An address that requests too many uncached pages in a minute gets a proof-of-work challenge, and a solved challenge gives a cookie that nginx checks with one `auth_request` per page. The script builds Anubis from a fork that removes what the gate doesn't use. That fork has moved to upstream 1.29.0-pre1, so I re-tested the gate.
+My setup script can put [Anubis](https://github.com/TecharoHQ/anubis) in front of the uncached PHP pages of a XenForo forum. If an address asks for too many uncached pages in a minute, it gets a proof-of-work challenge. Solving it gives a cookie, and nginx checks that cookie with one `auth_request` per page. The script builds Anubis from a fork that strips out what the gate doesn't use, and that fork has now moved to upstream 1.29.0-pre1, so I ran the tests again.
 
-## What changed upstream
+The upstream change that matters here is #2165, which relaxes how a pass is tied to its challenge. A pass is no longer rejected just because the rule, algorithm or difficulty it was issued under has changed since. The gate only has one rule, so visitors won't notice. The same merge also turns a failed translation into a soft failure instead of an error.
 
-1.29.0-pre1 is a pre-release. The change that matters here relaxes how a pass is bound to its challenge (upstream #2165). A pass is no longer refused because the rule, algorithm or difficulty it was issued under has changed since. The gate has one rule, so a visitor sees no difference. The merge also makes a failed translation soft instead of an error.
+## Behaviour probes
 
-## Behaviour
+`anubis-probe.sh` runs 29 checks. Each comes from its own IPv6 /64 on loopback, so the per-address counter starts at zero every time. All 29 passed. They cover:
 
-`anubis-probe.sh` runs 29 checks, each from its own IPv6 /64 on loopback so the per-address counter starts empty. All 29 passed:
-
-- cached pages and static files are never counted;
-- the fifth uncached page in a minute gets the challenge;
-- a solved challenge lets the next pages through, and the cookie works only from its /64;
-- with Anubis stopped, the gate fails open and then hits its own limit.
+- cached pages and static files never being counted;
+- the challenge appearing on the fifth uncached page in a minute;
+- a solved challenge letting the next pages through, with the cookie only valid from its own /64;
+- the gate failing open when Anubis is stopped, and then hitting its own limit.
 
 ## Speed
 
-`bench-anubis.sh` ran the same nginx, PHP and Anubis with the gate's nginx includes present or removed, three rounds in rotated order. The host was a Xeon E-2236 (clock pinned at 3.6 GHz), using wrk over loopback HTTPS with 100 connections:
+`bench-anubis.sh` runs the same nginx, PHP and Anubis with the gate's nginx includes either present or removed, three rounds in rotated order. Host: Xeon E-2236 with the clock pinned at 3.6 GHz, wrk over loopback HTTPS, 100 connections. Requests per second:
 
 | Tier | gate off | gate on |
 |---|---:|---:|
@@ -30,8 +28,6 @@ My setup script can put [Anubis](https://github.com/TecharoHQ/anubis) in front o
 | guest, uncached page (exempt address) | 408 | 408 |
 | pass holder, uncached page | 406 | 410 |
 
-The pass-holder row is the one that pays for the gate: one subrequest to Anubis per page. It is within noise of the gate being off.
+The pass-holder row is where the gate actually costs something, one subrequest to Anubis per page. It came out within noise of having the gate off.
 
-## Result
-
-The script now builds 1.29.0-pre1. It is a pre-release, and the relaxed binding is the reason to know which version you run.
+So the script now builds 1.29.0-pre1. Since it's a pre-release and the pass binding changed, it's worth knowing which version you're running.

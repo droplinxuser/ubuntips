@@ -1,4 +1,4 @@
 ---
 title: "Posts"
 ---
-Notes on provisioning, tuning and hardening Ubuntu servers.
+Everything I've written about setting up, tuning and hardening Ubuntu servers.

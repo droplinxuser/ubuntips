@@ -7,33 +7,33 @@ tags: ["meta"]
 
 Most of the notes on this site started as comments in a shell script.
 
-Provisioning an Ubuntu host is not hard, but it is full of decisions that are easy to get subtly wrong: the PHP-FPM process manager that looks fine at idle and collapses under load, the MariaDB buffer pool sized for a machine you no longer run, the sysctl values that only matter at 10,000 requests per second. Once you have worked them out, you write them down somewhere.
+Setting up an Ubuntu host isn't hard, but it's full of decisions that are easy to get slightly wrong. A PHP-FPM process manager can look fine at idle and fall over under load. A MariaDB buffer pool gets sized for a machine you no longer run. Some sysctl values only matter at 10,000 requests per second. Once I've worked one of these out, I want it written down somewhere, and this blog is where.
 
-This blog is that "somewhere". It is also an experiment in publishing: everything here is Markdown in a git repository, rendered by Hugo, and served as static files. No database, no admin panel, no plugin updates. The [next post](/posts/why-this-blog-is-a-static-site/) explains that decision in detail.
+It's also an experiment in publishing. Everything here is Markdown in a git repository, rendered by Hugo and served as static files. There's no database, no admin panel and no plugin updates. The [next post](/posts/why-this-blog-is-a-static-site/) explains why I went that way.
 
-## What gets published
+## What I write about
 
-The posts fall into four rough categories:
+The posts fall roughly into four groups:
 
-- **Tuning notes.** Why a value is what it is, what it costs, and how to check that it actually applied. A number without a verification step is a rumour.
-- **Build and provisioning.** The design of the [setup script](https://github.com/droplinxuser/ubuntu-setup-script) that installs and tunes the whole stack, including the parts that exist only to make reruns safe.
-- **Benchmarks with a method.** Load tests are easy to make look convincing. Posts that include numbers also include the test bed, the order the setups ran in, and what was done to keep each run honest.
-- **Post-mortems.** The change that looked safe in a dry run, the package that silently changed a default, the "optimisation" that was inside noise.
+- **Tuning notes.** Why a value is what it is, what it costs, and how to check that it actually applied. I don't trust a number that comes without a way to verify it.
+- **Build and provisioning.** How the [setup script](https://github.com/droplinxuser/ubuntu-setup-script) that installs and tunes the whole stack is put together, including the parts that only exist so it can be run again safely.
+- **Benchmarks, with the method.** A load test is easy to make look convincing. When a post has numbers, it also has the test bed, the order the setups ran in, and what I did to keep the runs fair.
+- **Post-mortems.** Changes that looked safe in a dry run, packages that changed a default without saying so, and "optimisations" that turned out to be noise.
 
-Expect the occasional opinion, but the useful parts are the commands, the configuration, and the measurements.
+There will be the odd opinion, but the commands, the configuration and the measurements are what's useful.
 
-## How the numbers are made
+## Where the numbers come from
 
-Benchmarks on this site come from one dedicated host: a 6-core/12-thread Xeon with 62 GB of RAM running Ubuntu 26.04, with Angie, PHP-FPM, MariaDB and Valkey installed and tuned by the same script the posts describe. Content is generated, the load generator is [wrk](https://github.com/wg/wrk), and run order is rotated so one setup does not always get the warm cache.
+The benchmarks here run on one dedicated host: a 6-core/12-thread Xeon with 62 GB of RAM on Ubuntu 26.04, with Angie, PHP-FPM, MariaDB and Valkey installed and tuned by the same script the posts describe. The content is generated, the load comes from [wrk](https://github.com/wg/wrk), and I rotate the run order so one setup doesn't always get the warm cache.
 
-Two rules apply to every post with a table of results:
+Every post with a results table follows two rules:
 
-1. **Medians, not best runs.** Single runs are treated as anecdotes, because they are. One early home-page result in the XenForo post was 30% off until the three-round median brought it back in line.
-2. **State the limits.** A benchmark that simulates a remote database with `tc netem` measures network latency and nothing else. It does not reproduce a remote server's CPU, disk or jitter. Saying so is part of the result.
+1. **Medians, not best runs.** I treat a single run as an anecdote. One early home-page result in the XenForo post was 30% off until the median of three rounds pulled it back in line.
+2. **Say what the test can't show.** A benchmark that simulates a remote database with `tc netem` measures network latency and nothing else. It doesn't reproduce a remote server's CPU, disk or jitter, and the post should say so.
 
-Where a claim cannot be measured on this hardware, the post says so rather than extrapolating.
+If something can't be measured on this hardware, the post says that instead of extrapolating.
 
-## How the site is built
+## How the site gets built
 
 The workflow is deliberately boring:
 
@@ -48,21 +48,21 @@ hugo server
 git add -A && git commit -m "post: some topic" && git push
 ```
 
-A push to `main` triggers GitHub Actions, which builds the site and deploys it to GitHub Pages. Social cards, sitemap and structured data are generated in the same run. The whole build takes seconds, and the published output is a directory of HTML, CSS and images.
+A push to `main` starts GitHub Actions, which builds the site and deploys it to GitHub Pages. Social cards, the sitemap and structured data come out of the same run. The build takes seconds, and what gets published is a directory of HTML, CSS and images.
 
-This also means the site has no runtime to patch. There is no login to brute-force, no query string to inject into, and no upload directory to leave executable. For a blog about server hardening, that felt like the minimum bar.
+So there's no runtime to patch either. There's no login to brute-force, no query string to inject into, and no upload directory to leave executable. For a blog about hardening servers, that seemed like the least I could do.
 
-## What you will not find
+## What isn't here
 
-- **Comments.** If you want to reply, email or open an issue on the repository. Moderation queues are a hobby I am not taking up.
-- **A newsletter popup.** The [RSS feed](/index.xml) is the subscription mechanism.
+- **Comments.** If you want to reply, email me or open an issue on the repository. I don't want to run a moderation queue.
+- **A newsletter popup.** The [RSS feed](/index.xml) is how you subscribe.
 - **Tracking scripts.** No analytics, no third-party fonts, no embeds that phone home.
 - **Sponsored posts.** If that ever changes, the post will say so at the top.
 
 ## Corrections
 
-If a command is wrong, a value is stale, or a measurement does not reproduce, the fix is a pull request or an issue on the repository. Posts are versioned in git, so the history of a correction is public, which is more than most blogs can say.
+If a command is wrong, a value is out of date, or a measurement doesn't reproduce, open a pull request or an issue on the repository. The posts are versioned in git, so every correction has a public history.
 
 ## Following along
 
-Subscribe to the [RSS feed](/index.xml) and you will get new posts without an algorithm deciding what you see. Start with [why this blog is a static site](/posts/why-this-blog-is-a-static-site/) and [the one idempotent script](/posts/one-idempotent-script/) if you want the two ideas the rest of the site builds on.
+The [RSS feed](/index.xml) gets you new posts without an algorithm choosing what you see. If you want the two ideas the rest of the site builds on, start with [why this blog is a static site](/posts/why-this-blog-is-a-static-site/) and [the one idempotent script](/posts/one-idempotent-script/).

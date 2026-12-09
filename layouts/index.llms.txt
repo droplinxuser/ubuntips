@@ -2,8 +2,8 @@
 
 > {{ site.Params.description }}
 
-A blog about provisioning, tuning and hardening Ubuntu servers. Every post is
-Markdown in a public git repository, published as a static site.
+One person's notes on running Ubuntu servers. Every post is Markdown in a
+public git repository, published as a static site.
 
 - Canonical: {{ site.BaseURL }}
 - Feeds: {{ "index.xml" | absURL }} (RSS), {{ "feed.json" | absURL }} (JSON Feed)

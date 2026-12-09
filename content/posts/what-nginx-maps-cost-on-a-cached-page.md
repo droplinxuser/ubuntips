@@ -1,19 +1,15 @@
 ---
 title: "What nginx maps and regex cost on a cached XenForo page"
 date: 2026-12-08T19:40:00+08:00
-description: "A CPU profile of nginx serving a cached XenForo page at 140,700 requests a second: every map lookup, regex match and variable together are about 10 % of the workers' CPU. TLS, TCP and the kernel take the rest."
+description: "I profiled nginx serving a cached XenForo page at 140,700 requests a second. All the maps, regex and variables together came to about 10 % of the workers' CPU."
 tags: ["nginx", "xenforo", "performance", "benchmark"]
 ---
 
-My nginx configuration decides a lot per request before it serves a cached XenForo page. Maps work out whether the visitor is a guest, what goes into the cache key and which encoding was asked for. Regex locations route the URL, and a few `if` blocks guard edge cases. It is easy to suspect that this routing is what limits a cached page, so I profiled it.
+My nginx configuration makes a fair number of decisions before it serves a cached XenForo page. Maps work out whether the visitor is a guest, what goes into the cache key and which encoding was asked for. Regex locations route the URL, and a few `if` blocks catch edge cases. It's easy to suspect that all this is what limits a cached page, so I profiled it.
 
-## The test
+The host was a Xeon E-2236 with the clock pinned at 3.6 GHz. wrk requested the cached forum home page over loopback HTTPS with 4 threads and 100 connections, and every response came from the cache (`X-Cache-Status: HIT`). For 15 seconds in the middle of the 25-second run, `perf record` sampled the nginx workers at 999 Hz. The run served 140,719 requests a second.
 
-The host was a Xeon E-2236 (clock pinned at 3.6 GHz). wrk ran the cached forum home page over loopback HTTPS with 4 threads and 100 connections, and the page came from the cache (`X-Cache-Status: HIT`). For 15 seconds in the middle of the 25-second run, `perf record` sampled the nginx workers at 999 Hz. The run served 140,719 requests a second.
-
-## What it shows
-
-nginx's own code was 53 % of the samples. The rest was the kernel (TCP, the socket layer, page allocation) and OpenSSL. Within nginx, the routing functions came to:
+nginx's own code accounted for 53 % of the samples. The rest was the kernel (TCP, the socket layer, page allocation) and OpenSSL. The routing functions inside nginx added up like this:
 
 | Function | Share of samples |
 |---|---:|
@@ -25,8 +21,6 @@ nginx's own code was 53 % of the samples. The rest was the kernel (TCP, the sock
 | `ngx_http_regex_exec`, `ngx_regex_exec` | 1.0 % |
 | script copy and `if` codes | 1.1 % |
 
-That is about 10 % of the workers' samples, or roughly 5 % of the host's CPU. `pcre_jit` is on; `pcre2_match_8` is the wrapper that calls the JIT code.
+That's about 10 % of the workers' samples, or roughly 5 % of the host's CPU. `pcre_jit` is on; `pcre2_match_8` is just the wrapper that calls the JIT code.
 
-## Result
-
-Removing every map and regex would gain at most a few percent, and the release before this one had already removed each construct one at a time and measured them: none moved throughput beyond the run-to-run spread. A cached page here is limited by TLS and TCP, not by routing. I left the configuration unchanged.
+So removing every map and regex would gain a few percent at most. The previous release had already removed each of these constructs one at a time and measured them, and none moved throughput beyond the run-to-run spread. On this host a cached page is limited by TLS and TCP. I left the configuration as it is.
