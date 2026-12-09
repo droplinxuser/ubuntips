@@ -1,7 +1,7 @@
 ---
 title: "One idempotent script for the whole Ubuntu web stack"
 date: 2026-11-18T10:15:00+08:00
-lastmod: 2026-12-10T12:00:00+08:00
+lastmod: 2026-12-10T01:10:00+08:00
 sticky: true
 description: "nginx, PHP and Valkey compiled from source, plus MariaDB, Elasticsearch and Centrifugo, from a single Bash entry point: every command, option and safety rule of setup.sh 1.22.57 in one place."
 tags: ["ubuntu", "automation", "bash"]
@@ -92,15 +92,15 @@ sudo bash setup.sh --basic --nginx --php
 | `host=FQDN` | `<threads>c-<RAM>g-<storage>`, e.g. `8c-32g-1T` | hostname via `hostnamectl`; a repeat run without `host=` keeps the current name. Recorded for cloud-init so a provider's `/etc/hosts` rewrite at boot keeps it |
 | `time=REGION/CITY` | `Asia/Manila` | timezone; a repeat run without `time=` keeps the current zone |
 | `auto_updates=on\|off` | `off` | unattended-upgrades and the daily build refresh; see below |
-| (automatic) server type | detected each run | a dedicated host gets the `performance` governor, deeper backlogs and one PHP worker per CPU |
+| (automatic) server type | detected each run | a dedicated host gets the `performance` governor and deeper backlogs; PHP workers per CPU follow the host (see the PHP table) |
 | (automatic) swap | half of RAM, 1–8 GiB (4 on a VPS) | a `/swapfile` only when total swap is below the target |
 | (automatic) CPU mitigations | always off | `mitigations=off` in a managed GRUB drop-in, effective at the next reboot |
 
-**Mitigations are now always off.** The option became automatic: every `--basic` and `--optimize` writes the drop-in, sourced after provider drop-ins, and checks the generated boot menu really carries it. It is measured (guest-cache hits +14–25 %, PHP tiers +5–15 % on the test host) and it is also a real trade: it removes the kernel's protection between local processes. That suits single-tenant hosts administered with SSH keys only, which is what the script is for. `--purge basic` restores the distribution default.
+**Mitigations are now always off.** The option became automatic: every `--basic` and `--optimize` writes the drop-in, sourced after provider drop-ins, and checks the generated boot menu really carries it. It is measured (guest-cache hits +14–25 %, PHP tiers +5–15 % on the test host) and it is also a real trade: it removes the kernel's protection between local processes. That suits single-tenant hosts administered with SSH keys only, which is what the script is for. `--purge basic` restores the distribution default. The kernel's page zeroing (`init_on_alloc`) stays on: turning it off was measured and gained nothing ([no gain on a forum](/posts/init-on-alloc-off-no-gain/)).
 
-**Automatic updates are off by default.** With `auto_updates=off` nothing patches the host on its own: unattended-upgrades is disabled and the daily build refresh only retries a failed CPU-change rebuild. The intended routine is a regular `--optimize`, which upgrades the apt packages and rebuilds stale source builds. `auto_updates=on` (recorded as `AUTO_UPDATES=1`) turns both updaters back on for hosts without a maintenance routine. Every `--basic`, `--optimize` and `--domain` run converges the host to the recorded choice.
+**Automatic updates are off by default.** With `auto_updates=off` nothing patches the host on its own: unattended-upgrades is disabled and the daily build refresh only retries a failed CPU-change rebuild and runs the PGO and BOLT passes a serving build still lacks. The intended routine is a regular `--optimize`, which upgrades the apt packages and rebuilds stale source builds. `auto_updates=on` (recorded as `AUTO_UPDATES=1`) turns both updaters back on for hosts without a maintenance routine. Every `--basic`, `--optimize` and `--domain` run converges the host to the recorded choice.
 
-What else `--basic` does: a resolver drop-in (`8.8.8.8`, `1.1.1.1`), the apt mirror failover and a full package upgrade, the OS profile (sysctls, limits, governor, THP `madvise`, I/O udev rules), a root crontab (log ownership repair, Cloudflare IP refresh, nightly MariaDB backup, monthly `mariadb-check -a`, wp-cron), and UFW with deny in, `ufw limit` on every SSH port and 80/443 open. Originals are recorded under `/var/lib/setup.sh` for `--purge basic`.
+What else `--basic` does: a resolver drop-in (`8.8.8.8`, `1.1.1.1`), the apt mirror failover and a full package upgrade, the OS profile (sysctls, limits, governor, THP `madvise`, I/O udev rules), a root crontab (nightly `www-data` ownership repair of `/var/www`, which skips logs and `wp-config.php`; Cloudflare IP refresh; nightly MariaDB backup; monthly `mariadb-check -a`; wp-cron; XenForo's `xf:run-jobs` every minute), and UFW with deny in, `ufw limit` on every SSH port and 80/443 open. Originals are recorded under `/var/lib/setup.sh` for `--purge basic`.
 
 It changes hostname, resolver, sysctls, limits, firewall and timezone. The repository's advice to test it on a disposable server first is not boilerplate.
 
@@ -119,7 +119,7 @@ nginx, PHP (FPM and CLI) and Valkey are always compiled from their upstream rele
 | PHP X.Y | php.net release (8.1 and newer), FPM and CLI from one tree, static extensions, mimalloc | `phpX.Y-fpm.service` |
 | Valkey | newest GitHub release, bundled jemalloc and Lua, no TLS | `valkey-server.service` |
 
-Measured against the distribution packages on the same host, the compiled PHP served XenForo and WordPress pages 6.5–11 % faster, cached nginx pages 2–12 % faster, and Valkey 0–3 % faster (which barely matters: Valkey is about 0.3 % of a page's CPU).
+Measured against the distribution packages on the same host, the compiled PHP served XenForo and WordPress pages 6.5–11 % faster, cached pages 2–12 % faster (measured on Angie, before the switch to nginx, with the same build recipe), and Valkey 0–3 % faster (which barely matters: Valkey is about 0.3 % of a page's CPU).
 
 MariaDB and Elasticsearch stay apt packages. Centrifugo is the upstream static Go binary: there is no library to trim and no `-march` to gain from ([why](/posts/centrifugo-release-binary-or-source-build/)).
 
@@ -136,7 +136,7 @@ Compiling from source moves trust from Ubuntu's archive to each upstream, so eac
 | LLVM | apt.llvm.org with its key checked by fingerprint, pinned below Ubuntu's packages |
 | Libraries | published hashes where they exist, otherwise pinned on first download |
 
-Every download has a second source, and the project's own mirror ([setup-build-sources](https://github.com/droplinxuser/setup-build-sources)) is the last one; a file from it must still match an upstream or first-use hash.
+Every download has a second source, and the project's own mirror ([setup-build-sources](https://github.com/droplinxuser/setup-build-sources)) is the last one; a file from it must still match an upstream or first-use hash, or, when neither exists, the mirror's own `SHA256SUMS`.
 
 ### When builds run
 
@@ -170,7 +170,7 @@ A clang/ThinLTO build, the LLVM toolchain and the services do not fit beside Mar
 
 **One neutral error page is compiled in** for 401, 403, 404, 500, 502, 503 and 504: about 1.3 KB, no branding, no external requests, pre-gzipped at build time. 502 and 504 go out as 503 so Cloudflare passes the origin's page through instead of replacing it. Since 1.22.46 an HTML 404 that XenForo, WordPress or Chevereto renders through PHP is answered with the same page; JSON, XML, POSTs and API errors pass through, and `set $setup_app_404 off;` keeps an application's own page ([one error page, compiled into nginx](/posts/one-error-page-compiled-into-nginx/)).
 
-**Compression** is dynamic gzip (level 4) and Brotli (level 1, `SETUP_BROTLI_LEVEL`) on every response; there is no zstd because Cloudflare asks origins for `br, gzip` only. Guest-cache locations disable per-hit AIO and Brotli: the cached body is already compressed, so re-running either filter only costs CPU.
+**Compression** is dynamic gzip (level 4, 3 on hosts with two CPUs or fewer) and Brotli (level 1) on every response; there is no zstd because Cloudflare asks origins for `br, gzip` only. Guest-cache locations turn off per-hit AIO; Brotli needs no switch there, because nginx never re-compresses a body that already carries a `Content-Encoding`.
 
 Guest caches for XenForo, WordPress and Chevereto report their state in one `X-Cache-Status` header (`HIT`, `MISS`, `BYPASS`, `EXPIRED`). The XenForo cache never forwards `Set-Cookie`, so one visitor's CSRF cookie is not replayed to the next ([guest cache and CSRF](/posts/guest-cache-csrf-and-a-403-404-limiter/)).
 
@@ -191,7 +191,7 @@ Anubis is compiled on each host from a trimmed fork with a temporary Go toolchai
 | `ver=X.Y` | the newest series php.net has released | series to build, 8.1 or newer; never an RC |
 | `ext=LIST` | none | extra extensions on top of the per-application set; `-NAME` drops one, `none` clears. Recorded as `PHP_EXT_EXTRA` |
 
-**The build carries exactly the host's extension set**: a base set, plus the set of every application found in the vhost roots and `/var/www`, plus anything added with `ext=`. XenForo gets `gmp` and `sodium` (push notifications and passkeys need them), `redis`/`igbinary` only when `config.php` selects a Redis cache, and every `php-ext/*` an installed add-on requires. Composer projects get the `ext-*` their `composer.json` requires. Detection only adds: an unmounted volume or a scan timeout never shrinks a live build. There is no ImageMagick and no `intl` unless asked for. A bare `--php` on an empty host gets the union of the WordPress, XenForo and Chevereto sets, so a site dropped in later does not answer 500.
+**The build carries exactly the host's extension set**: a base set, plus the set of every application found in the vhost roots and `/var/www`, plus anything added with `ext=`. XenForo gets `gmp` and `sodium` (push notifications and passkeys need them), `redis`/`igbinary` only when `config.php` selects a Redis cache, and every `php-ext/*` an installed add-on requires. Composer projects get the `ext-*` their `composer.json` requires. Detection only adds: an unmounted volume or a scan timeout never shrinks a live build. There is no ImageMagick unless asked for, and no `intl` unless asked for or a Composer project's own code calls it (`NumberFormatter`, `Collator`, `grapheme_*`). A bare `--php` on an empty host gets the union of the WordPress, XenForo and Chevereto sets, so a site dropped in later does not answer 500.
 
 **The binary is the optimised part.** Every library PHP links (OpenSSL, PCRE2, zlib-ng, libxml2, curl, the image libraries, SQLite, ICU only for `intl`) is compiled statically with ThinLTO, and the allocator is a static **mimalloc** (3–4 % faster uncached pages, half the FPM RSS under load). php-fpm is then rebuilt with **PGO** from a profile recorded on the host: a temporary instrumented php-fpm behind a temporary nginx on 127.0.0.1 replays the guest-cache keys real visitors produced and crawls the rest of each site's guest pages for about 3 minutes, GET only, no cookies, no logins, never a protected site. The instrumented binary never serves visitors. Where the CPU has branch records, BOLT then rewrites php-fpm from live traffic. Measured: PGO gave +6–8 % on an EPYC without LBR, and PGO+BOLT +7–10 % on the Xeon. The CLI is never profiled or BOLTed (it runs cron jobs, and a profile made it slower).
 
@@ -211,7 +211,7 @@ That is capped by the shared-memory plan (at most RAM/2 at 96 MB per worker, 512
 
 **XenForo member pages are compressed by nginx, not XenForo.** The uncached handler gives PHP an empty `Accept-Encoding`, so XenForo's level-9 gzip (12 % of php-fpm CPU on a thread page) never runs in a worker ([who compresses a logged-in page](/posts/who-compresses-a-logged-in-xenforo-page/)).
 
-The PHP step also repairs the web server: `fastcgi_param PATH_TRANSLATED` in every `h5bp/php*.conf`, and it comments out per-request `PHP_ADMIN_VALUE open_basedir`, because PHP-FPM caches admin values per worker and one vhost's setting otherwise leaks onto every other vhost in the shared pool.
+The nginx tuning step also repairs PHP handling: `fastcgi_param PATH_TRANSLATED` in every `h5bp/php*.conf`, and it comments out per-request `PHP_ADMIN_VALUE open_basedir` in those files and in the `conf.d` vhosts, because PHP-FPM caches admin values per worker and one vhost's setting otherwise leaks onto every other vhost in the shared pool.
 
 ## MariaDB
 
@@ -224,7 +224,7 @@ The PHP step also repairs the web server: `fastcgi_param PATH_TRANSLATED` in eve
 
 The interesting part is still `size=auto`. It measures the live data, so an empty database gets 128 MB and a database that grew gets a larger pool, and a pool more than one step above its target is shrunk online. Since 1.22.22 the whole database fits whenever RAM allows, instead of being capped at half of RAM on a host with other services. Run `--optimize` again after a large `sql=` import: the plan is re-measured, not guessed.
 
-The hardware profile sets the redo log to a quarter of the pool with a 256 MB floor ([why the floor](/posts/mariadb-redo-log-floor-for-small-databases/)), I/O capacity by disk and host class, `pool-of-threads`, `max_connections` from the PHP pool, table caches, temp tables, O_DIRECT, and `flush_log_at_trx_commit=2` (up to about a second of commits lost on an OS crash; a later-sorting drop-in restores full durability). The **query cache is back on** by default: 9–12 % faster XenForo pages on the test board ([re-checked](/posts/mariadb-query-cache-recheck/)).
+The hardware profile sets the redo log to a quarter of the pool, capped at 4 GB, with a 256 MB floor when the data directory has room for it (4 GB free) ([why the floor](/posts/mariadb-redo-log-floor-for-small-databases/)), I/O capacity by disk and host class, `pool-of-threads`, `max_connections` from the PHP pool, table caches, temp tables, O_DIRECT, and `flush_log_at_trx_commit=2` (up to about a second of commits lost on an OS crash; a later-sorting drop-in restores full durability). The **query cache is back on** by default: XenForo pages that reach PHP are 8–9 % faster with it on the test board ([re-checked](/posts/mariadb-query-cache-recheck/)).
 
 Two things it now does to schemas' *engines*, not their structure:
 
@@ -242,7 +242,7 @@ Generated files are checked with `mariadbd --help --verbose` before any restart,
 
 Valkey is **socket-only** (`port 0`) at `/run/valkey/valkey.sock`, with `www-data` in the `valkey` group. `--optimize` moves the TCP users it knows to the socket itself (WordPress Redis Object Cache, XenForo, Chevereto, PHP sessions, Pingvin Share), backing up and checking each file; anything it cannot move keeps TCP open with a warning naming the cause.
 
-Persistence changed too: the cache now keeps **RDB snapshots** (`save 300 1`, `appendonly no`), so cache and sessions survive clean restarts, reboots and rebuilds. After a crash or power loss the snapshot is set aside and the cache starts empty, so stale entries never contradict the database. A run restarts Valkey at most once, folding a config change and a new build into the BOLT swap ([one restart per run](/posts/one-valkey-restart-per-run/)). Runtime values go through `CONFIG SET`. `maxclients` is PHP workers × 4 + 2000.
+Persistence changed too: the cache now keeps **RDB snapshots** (`save 300 1`, `appendonly no`), so cache and sessions survive clean restarts, reboots and rebuilds. After a crash or power loss the snapshot is set aside and the cache starts empty, so stale entries never contradict the database. A run restarts Valkey at most once, folding a config change and a new build into the BOLT swap ([one restart per run](/posts/one-valkey-restart-per-run/)). Runtime values go through `CONFIG SET`. `maxclients` is PHP workers × 4 + 2000, kept between 10,000 and 100,000.
 
 With `redis-server` installed, `--valkey` is skipped with a warning and `--optimize` reserves its memory without tuning it.
 
@@ -281,12 +281,12 @@ A domain install ends with the same tuning pass `--optimize` performs, because a
 
 Every `--basic` and `--optimize` run includes hardening aimed at the web root:
 
-- **WordPress:** `wp-config.php` owned `root:www-data` at mode 640, `DISALLOW_FILE_EDIT` and `DISALLOW_FILE_MODS`, `DISABLE_WP_CRON` with a managed cron entry, `WP_DEBUG_DISPLAY=false`, `FORCE_SSL_ADMIN`, placeholder salts replaced, and a globally privileged `DB_USER` narrowed to its own database.
+- **WordPress:** `wp-config.php` owned `root:www-data` at mode 640, `DISALLOW_FILE_EDIT` and `DISALLOW_FILE_MODS`, `DISABLE_WP_CRON` with a managed cron entry, `WP_DEBUG_DISPLAY=false`, `FORCE_SSL_ADMIN`, placeholder salts replaced, and a globally privileged `DB_USER` replaced by a new user limited to the site's own database (`SETUP_WP_DB_SPLIT=0` keeps the original).
 - **Malware:** known webshells quarantined under `/var/lib/setup-quarantine/`; suspicious admins, risky plugins, world-writable files and oversized archives reported.
 - **APT:** every third-party repository pinned to its own `signed-by` keyring, and the packaged nginx and Valkey pinned out so an apt upgrade cannot put a package binary under the source builds' units.
 - **Audit:** reports SSH password authentication, public 80/443 and a non-loopback Elasticsearch.
 
-A **service watchdog** (on by default) restarts nginx, PHP-FPM, Valkey, MariaDB or Elasticsearch when a unit has failed or is up but hung, with a cheap liveness probe per service, at most 3 restarts per unit per hour, and never while setup.sh or a build is running. `SETUP_SERVICE_WATCHDOG=0` removes it for hosts with their own monitoring.
+A **service watchdog** (on by default) restarts nginx, PHP-FPM, Valkey, MariaDB, Elasticsearch, Centrifugo or Anubis (the last two when setup.sh installed them) when a unit has failed or is up but hung, with a cheap liveness probe per service, at most 3 restarts per unit per hour, and never while setup.sh or a build is running. `SETUP_SERVICE_WATCHDOG=0` removes it for hosts with their own monitoring.
 
 SSH hardening, brute-force protection and origin-only firewalling are still left to the operator on purpose. They depend on how a host is reached (bastion, VPN, provider firewall), and a script guessing wrong there locks people out.
 
@@ -397,7 +397,7 @@ The repository tests the claims, not just the code:
 | `/var/www/logs/<service>/` | one rotated log tree for every service |
 | `/var/log/setup-optimize-*.md`, `diagnostics.log`, `setup_*.log` | reports and run logs |
 
-Credentials are never stored in the repository. The MariaDB password is written only to `/etc/mysqlbkup.cnf` on the target host; Centrifugo's secrets only to `/etc/centrifugo/secrets.env`.
+Credentials are never stored in the repository. The MariaDB password is written only to `/etc/mysqlbkup.cnf` on the target host; Centrifugo's secrets only to files on the host: `/etc/centrifugo/secrets.env` (0600), `/etc/centrifugo/config.json` (0640, readable by the Centrifugo service), `/root/centrifugo-credentials.txt` (0600, the values an admin types into the XenForo ACP) and the managed block in each add-on board's `src/config.php`.
 
 ## Adopting it on a host you already have
 
