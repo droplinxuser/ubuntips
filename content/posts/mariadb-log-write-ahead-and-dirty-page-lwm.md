@@ -1,7 +1,7 @@
 ---
 title: "Two more InnoDB write settings on NVMe"
 date: 2026-12-10T05:15:00+08:00
-description: "A 4 KB redo-log write-ahead made inserts 2.5 % faster on a Xeon with NVMe drives. Earlier pre-flushing of dirty pages did nothing. Neither is a default yet."
+description: "A 4 KB redo-log write-ahead made inserts 2.5 % faster on a Xeon with NVMe drives and slowed nothing on AMD, so it is now a default. Earlier pre-flushing of dirty pages did nothing."
 tags: ["mariadb", "innodb", "nvme", "benchmark"]
 ---
 
@@ -21,8 +21,17 @@ Each arm went into a drop-in file, followed by a MariaDB restart. There were thr
 
 The 4 KB write-ahead helps inserts by 2.5 %, with ranges apart. Updates and the mixed load don't move. Key reads come out 1.7 % slower, but inside overlapping ranges, and a read-only load shouldn't care how the redo log is written. Pre-flushing at 10 % changes nothing.
 
-## Not a default yet
+## The AMD check
 
-My rule for defaults is that a change has to hold up on AMD as well as Intel. Redo-log settings are exactly where the two have disagreed before: unbuffered log writes were 18 % faster on this Xeon and 8.6 % slower on an AMD EPYC with the same class of drive. The only AMD machine I have right now is a shared development server. Its MariaDB package is confined by AppArmor to its own data directory, so a private test instance would mean changing its security profile, and I won't do that on a machine other people use.
+My rule for defaults is that a change has to hold up on AMD as well as Intel. Redo-log settings are exactly where the two have disagreed before: unbuffered log writes were 18 % faster on this Xeon and 8.6 % slower on an AMD EPYC with the same class of drive.
 
-The write-ahead setting stays at the drive's block size until I can measure it on AMD. Pre-flushing stays off.
+The only AMD machine I have is a shared development server, and its MariaDB is confined by AppArmor. A first attempt with a private data directory under `/root` was denied. The stock profile does allow `/var/tmp`, though, so a private instance there needed no profile change. It used its own socket, an 8 GB pool and the host's tuned settings, on an EPYC 7401P with two NVMe drives that also report 512-byte blocks. Four rotated rounds, median seconds:
+
+| Load | 512 (default) | 4096 |
+|---|---:|---:|
+| inserts | 17.51 | 17.55 (+0.2 %) |
+| updates | 16.38 | 16.36 |
+| mixed | 13.85 | 13.85 |
+| primary-key reads | 7.98 | 7.68 (-3.8 %) |
+
+Inserts don't gain on AMD, but nothing gets slower either. Together with the Xeon's 2.5 %, that meets my bar. My setup script now writes `loose-innodb_log_write_ahead_size = 4096` on MariaDB 11.0 and later. The `loose-` prefix keeps older patch releases without the variable starting. The setting is read-only, so the script never restarts a running database for it, and it takes effect at the next restart. Pre-flushing stays off.

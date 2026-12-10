@@ -45,3 +45,16 @@ Removing `phar` also removes its hooks on `fopen`, `file_exists` and similar fun
 In every row the two arms' ranges overlap, so there's no measurable difference.
 
 The lesson I'm taking from this is to check the binary, not the build file. The first fix's tests checked that the patch changed the text, while the actual question was whether `php-fpm -m` still listed the modules.
+
+## The same on AMD
+
+I repeated the A/B on an AMD EPYC 7401P with PHP 8.6. Both php-fpm binaries came from one configured source tree (clang 23, no PGO), and the split was the only difference. They served a private XenForo copy for six rotated rounds. Median req/s, uncached:
+
+| Tier | Modules kept | Split |
+|---|---:|---:|
+| guest home | 359.6 | 360.8 (+0.3 %) |
+| guest thread | 423.5 | 427.2 (+0.9 %) |
+| member home | 314.0 | 314.8 (+0.3 %) |
+| member thread | 327.2 | 327.7 (+0.2 %) |
+
+If anything, the split is slightly faster there. Either way, the security change costs nothing on either CPU.

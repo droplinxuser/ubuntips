@@ -41,3 +41,18 @@ Going further didn't help. At 32768 the numbers fall back slightly, probably bec
 My setup script now writes the 8192 / 512 / 32768 limits on hosts with three or more CPUs, the same class of host that already gets its tuned hotness thresholds. A 1-2 CPU host keeps PHP's limits, because there, time spent compiling competes with the single worker that serves requests. The bigger tables cost about 1 MB of shared memory.
 
 If you run a large PHP application with the tracing JIT on, check `opcache_get_status()['jit']` from inside PHP-FPM (the CLI has its own OPcache). If `buffer_free` is still close to `buffer_size` after a day of traffic, the trace limits are a better place to look than the buffer size.
+
+## On AMD: no gain, no loss
+
+My rule for a default is that it has to hold on AMD as well. I repeated the A/B on an AMD EPYC 7401P (Zen 1) with PHP 8.6. I used a private copy of the forum (5,000 users, 3,000 threads) on its own php-fpm, nginx and MariaDB, with 12 workers, 24 keep-alive connections, six rotated rounds and every body checked. Median req/s:
+
+| Tier | PHP defaults | 8192 / 512 / 32768 |
+|---|---:|---:|
+| guest home | 352.7 | 352.3 (-0.1 %) |
+| guest thread | 416.0 | 416.4 (+0.1 %) |
+| member home | 307.4 | 307.7 (+0.1 %) |
+| member thread | 319.9 | 320.3 (+0.1 %) |
+
+The limits bite there too: the JIT compiled 1.18 MB of code instead of 0.95 MB. On Zen 1, though, the extra traces don't turn into speed. Nothing got slower either, so the default stays.
+
+My first AMD run measured nothing at all. The host's `php-fpm8.6` is a wrapper script that sets `PHP_INI_SCAN_DIR` itself, so my per-arm drop-in was never read, and both arms ran PHP's defaults. Only `opcache_get_status()` showed it, with `jit_max_root_traces` at 1024 in the "raised" arm. Each start now prints the effective value.

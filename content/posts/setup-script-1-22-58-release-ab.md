@@ -44,4 +44,4 @@ The gate itself didn't change, and its numbers didn't either. Uncached pages beh
 
 ## Database
 
-`mariadb-slap` came out the same as before: 14.3 s for inserts, 20.2 s for updates, 12.0 s mixed and 5.7 s for key reads. No MariaDB setting changed. The one that looked promising [is waiting for an AMD test](/posts/mariadb-log-write-ahead-and-dirty-page-lwm/).
+`mariadb-slap` came out the same as before: 14.3 s for inserts, 20.2 s for updates, 12.0 s mixed and 5.7 s for key reads. No MariaDB setting changed. The one that looked promising [passed its AMD test later the same day](/posts/mariadb-log-write-ahead-and-dirty-page-lwm/) and is a default since 1.22.59.
