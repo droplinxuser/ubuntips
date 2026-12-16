@@ -46,9 +46,19 @@ A short queue also refuses requests in a burst that a deep one would absorb. 2,0
 | 768 | 1,422 | 578 |
 | 384 | 1,034 | 966 |
 
-128 per worker takes the whole burst and still keeps the wait under 5 seconds here. That is the value I would pick for pages like these, at about 30 ms of work each. On slower pages the same queue means a longer wait.
+128 per worker takes the whole burst and still keeps the wait under 5 seconds here. That is the value I picked for pages like these, at about 30 ms of work each. On slower pages the same queue means a longer wait.
 
-There is one case where the deep queue is kinder. If PHP stalls for a few seconds, for example on a locked table, requests past the limit get a 502 where they would otherwise have waited and then loaded. Because of that, the script's default hasn't changed yet.
+There is one case where the deep queue is kinder: PHP stalls, and requests past the limit get a 502 where they would otherwise have waited and then loaded. I tested that too, by locking a table every page needs. Visitors give up after 15 seconds; medians of three rounds:
+
+| Arriving, lock held | queue 49,152: answered | queue 1,536: answered |
+|---|---:|---:|
+| 100 a second, 10 s | all 6,000 | all 6,000 |
+| 300 a second, 10 s | all 18,000 | 16,667 |
+| 100 a second, 30 s | 4,121 of 6,000 | 3,060 of 6,000 |
+
+So a short stall at ordinary traffic costs nothing, and a long one costs about a quarter of the pages that would still have arrived in time. I took that trade: version 1.22.77 of the script sets 128 per worker.
+
+The test also turned up a bug. The script's watchdog took a full queue as a sign that PHP was busy. With a deep queue that was nearly always true. With a short one, a PHP that hangs completely fills its queue in seconds and would never have been restarted. The watchdog now also checks that PHP is using CPU or switching between tasks before it calls a full queue "busy".
 
 ## What else didn't matter
 
