@@ -1,6 +1,6 @@
 ---
 title: "A PHP queue deeper than your visitors' patience"
-date: 2026-12-16T10:15:00+08:00
+date: 2026-12-16T09:45:00+08:00
 description: "With PHP-FPM's listen.backlog at 49,152, a XenForo server at 1.5 times its capacity answered 8,608 pages in a minute, then nobody. With 128 waiting requests per worker it answered 22,717 and was back to normal in under 4 seconds. Normal load doesn't change."
 tags: ["php-fpm", "xenforo", "benchmark"]
 ---
