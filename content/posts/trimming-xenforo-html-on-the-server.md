@@ -7,7 +7,7 @@ tags: ["xenforo", "php", "benchmark"]
 
 XenForo's templates are indented with tabs and spread over many lines, and that layout goes out with every page. On a thread page about one byte in eight is indentation or a line break that the browser never shows. Compression shrinks it, but not to nothing, and every uncached page view pays for it again: PHP builds the bytes, a page cache stores them, the network carries them and the browser parses them.
 
-[USS Accelerator](https://github.com/droplinxuser/xenforo-uss-accelerator) 1.13.0 now trims every public page before it is sent, for guests and members, much like Tengine's [trim filter](https://tengine.taobao.org/document/http_trim_filter.html) does in front of the web server. The result: pages 9 to 14% smaller, 8 to 10% smaller after gzip, for 0.3 to 2.2 ms of PHP per page.
+[USS Accelerator](https://github.com/droplinxuser/xenforo-uss-accelerator) 1.13 now trims every public page before it is sent, for guests and members, much like Tengine's [trim filter](https://tengine.taobao.org/document/http_trim_filter.html) does in front of the web server. The result: pages 9 to 14% smaller, 8 to 10% smaller after gzip, for 0.3 to 2.2 ms of PHP per page.
 
 ## What the trim changes
 
@@ -15,7 +15,7 @@ It removes only whitespace the browser would collapse anyway, so a trimmed page 
 
 - A run of spaces, tabs and line breaks that holds a line break becomes one line break.
 - Line breaks and tabs between the attributes of a tag become one space.
-- HTML comments go, except conditional comments.
+- HTML comments go, except conditional comments and the add-on's own two page markers (see the update below).
 - Pages the add-on loads within the site (its in-site navigation) are trimmed the same way.
 
 What it never touches:
@@ -98,3 +98,11 @@ It is on whenever the add-on is enabled. To switch it off, for example when anot
 ```php
 $config['ussAccelerator']['htmlTrim'] = false;
 ```
+
+## Update: 1.13.1
+
+1.13.0 removed one kind of comment it should have kept. The add-on wraps each page's content in two comments, `<!--ussAcc:frame-->` and `<!--/ussAcc:frame-->`, and its in-site navigation reads them to know which part of the page to swap when you follow a link. With the markers gone, navigation fell back to a rougher guess of that area. Pages still worked, which is why the benchmark checks above didn't catch it: they compared what the browser shows, not what the add-on's own script looks for.
+
+I found it while checking the trim against three live forums, as a guest and as a member, before installing it there. Every page rendered the same trimmed and untrimmed, at desktop and phone width, but the list of removed comments showed the two markers. [1.13.1](https://github.com/droplinxuser/xenforo-uss-accelerator/releases/tag/v1.13.1) keeps them; all other comments still go. The sizes and times above are unchanged: the two markers are 39 bytes.
+
+Those live checks also showed something about the savings. Guest pages on the live forums got 9 to 13% smaller, in line with the test board. Member pages there didn't shrink at all, because the style their members use was already written without indentation or comments. If your style is like that, the trim costs a pass over the page and saves nothing, and you can switch it off with the line above.
